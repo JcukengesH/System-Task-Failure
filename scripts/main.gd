@@ -517,3 +517,8 @@ func _show_help_screen() -> void:
 
 func _save_settings() -> void:
 	_settings.save_settings(_meta)
+
+
+
+func _process(delta: float) -> void:
+	_session.tick_lesson(delta)

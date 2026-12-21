@@ -78,12 +78,16 @@ var _answer_locked: bool = false
 # Счётчик показанных символов: гард реролл-надзирателя (этап 5) — тик
 # действует, только если загаданный символ всё ещё лежит в квадранте.
 var _item_id: int = 0
+var lesson := preload("res://scripts/calibration.gd").new()
+var _seen: Dictionary = {}
 
 
 # ---------- Старт уровня ----------
 func start_level(level: int = -1, debug := false) -> void:
 	_run_seq += 1
 	debug_run = debug
+	lesson.begin("")
+	_seen = {} if debug else meta.data.lessons.duplicate()
 	profile = meta.profile()
 	integrity = profile.integrity
 	var pick: int = debug_start_level if level < 0 else level
@@ -153,6 +157,10 @@ func handle_answer(button: int) -> void:
 	if not active:
 		return
 	if _answer_locked:
+		return
+	if lesson.key != "":
+		if not paused:
+			_answer_lesson(button)
 		return
 
 	if waiting_for_garbage:
@@ -252,7 +260,7 @@ func _lock_after_error() -> void:
 # main.end_game (countdown/garbage там остановлены, но внешние провы идут
 # напрямую в эти функции).
 func tick_countdown() -> void:
-	if not active:
+	if not active or lesson.key != "":
 		return
 	timer_value -= 1.0
 	if timer_value <= 0.0:
@@ -264,7 +272,7 @@ func tick_countdown() -> void:
 
 
 func tick_garbage() -> void:
-	if not active:
+	if not active or lesson.key != "":
 		return
 	waiting_for_garbage = false
 	show_next_item()
@@ -277,7 +285,7 @@ func toggle_pause() -> void:
 	if not active:
 		return
 	paused = not paused
-	countdown_timer.paused = paused
+	countdown_timer.paused = paused or lesson.key != ""
 	garbage_timer.paused = paused
 	presenter.set_pause_visible(paused)
 
@@ -392,15 +400,22 @@ func _coyote_answer(quad: int) -> Variant:
 
 
 func show_next_item() -> void:
-	if waiting_for_garbage:
+	if waiting_for_garbage or lesson.key != "":
 		return
+	var gates: Dictionary = Levels.level(level_index).get("mods", {})
+	for key in gates:
+		if combo == gates[key] and not _seen.has(key):
+			lesson.begin(key)
+			countdown_timer.paused = true
+			_show_lesson()
+			return
 	var item := _spawn_item()
 	if item.get("is_split", false):
 		var col := _take_quadrant() % 2
 		_apply_split_item(item, col, col + 2)
 	else:
 		_apply_item(item, _take_quadrant())
-	presenter.flash_new_modifiers(level_index, combo)
+
 
 
 func _spawn_item() -> Dictionary:
@@ -429,6 +444,7 @@ func end_game(reason: String) -> void:
 	if not active:
 		return
 	active = false
+	lesson.begin("")
 	countdown_timer.stop()
 	garbage_timer.stop()
 	# Снимаем паузу целиком: ESC из состояния F4-паузы обязан оставить
@@ -481,3 +497,110 @@ func update_combo_display() -> void:
 func _progress_pct() -> int:
 	var target: int = maxi(Levels.target(level_index), 1)
 	return clampi(int(round(float(combo) * 100.0 / float(target))), 0, 100)
+
+
+
+# Lessons use the same buttons and item renderer, but never call _apply_error
+# or _credit_correct_answer. Only the normal level contributes to recovery.
+func _show_lesson() -> void:
+	presenter.clear_cues()
+	var step := lesson.row()
+	var item := lesson.item()
+	var q: int = step[0]
+	if step[2] == "split":
+		_apply_split_item(item, q, q + 2)
+	else:
+		_apply_item(item, q)
+		if step[2] == "hold":
+			garbage_timer.stop()
+			waiting_for_garbage = false
+		elif step[2] == "flip":
+			presenter.quadrants[q].set_transform_effect(step[3])
+	if lesson.guided():
+		_show_cue()
+
+
+func _show_cue(wrong := -1) -> void:
+	var answer := int(current_item.get("answer_top", 0))
+	presenter.cue_at(current_quadrant, answer, lesson.marks(), wrong)
+	if current_item.has("split_digit_quad"):
+		presenter.cue_at(current_item.split_digit_quad, answer, [], wrong)
+
+
+func _answer_lesson(button: int) -> void:
+	if lesson.delay > 0.0:
+		return
+	var step := lesson.row()
+	if step[2] == "hold":
+		lesson.age = 0.0
+		lesson.retry = true
+		_show_cue(button)
+		SFX.error()
+		return
+	var good := button == int(current_item.answer_top)
+	if step[2] == "roll" and current_item.has("previous") and lesson.age < 0.52 + float(profile.grace):
+		good = good or button == current_item.previous
+	if good:
+		SFX.key()
+		lesson.delay = ANSWER_FEEDBACK_DELAY
+	else:
+		SFX.error()
+		lesson.retry = true
+		if step[2] == "fade":
+			lesson.age = 0.0
+			presenter.lesson_fade(current_quadrant, 1.0)
+		_show_cue(button)
+		_lock_after_error()
+
+
+func tick_lesson(delta: float) -> void:
+	if not active or paused or lesson.key.is_empty():
+		return
+	if lesson.delay > 0.0:
+		lesson.delay -= delta
+		if lesson.delay <= 0.0:
+			_next_trial()
+		return
+	lesson.age += delta
+	var step := lesson.row()
+	match step[2]:
+		"hold":
+			if lesson.age >= float(profile.garbage):
+				_next_trial()
+		"roll":
+			if not lesson.changed and lesson.age >= 0.52:
+				lesson.changed = true
+				var previous: int = current_item.answer_top
+				current_item = lesson.item()
+				current_item.previous = previous
+				presenter.push_item_text(current_item, current_quadrant)
+				if lesson.guided():
+					_show_cue()
+		"fade":
+			var duration := float(profile.fade) * float(step[3])
+			presenter.lesson_fade(current_quadrant, maxf(0.0, 1.0 - lesson.age / duration))
+			if lesson.age >= duration + 0.6:
+				_show_cue()
+
+
+func _next_trial() -> void:
+	# Fast players still see the changed glyph at the same position.
+	# In this case it is a second prompt, not a delayed automatic switch.
+	if lesson.row()[2] == "roll" and not lesson.changed and lesson.guided():
+		lesson.changed = true
+		lesson.age = 0.0
+		current_item = lesson.item()
+		presenter.push_item_text(current_item, current_quadrant)
+		_show_cue()
+		return
+	if not lesson.advance():
+		_show_lesson()
+		return
+	var key := lesson.key
+	_seen[key] = true
+	if not debug_run:
+		meta.data.lessons[key] = true
+	lesson.begin("")
+	presenter.clear_cues()
+	countdown_timer.paused = paused
+	show_next_item()

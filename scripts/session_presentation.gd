@@ -236,6 +236,7 @@ func _stop_fade(quad_index: int) -> void:
 # Тип элемента — Variant: у item_display.gd нет class_name (файл чужой,
 # не правим), точный тип анализатору недоступен.
 func clear_quadrants() -> void:
+	clear_cues()
 	for i in quadrants.size():
 		_clear_quadrant(i)
 
@@ -329,3 +330,27 @@ func push_integrity(value: int, debug: bool, boot: bool) -> void:
 
 func flash_integrity(value: int) -> void:
 	hud.flash_error_number(value)
+
+
+
+var _cues: Dictionary = {}
+
+
+func clear_cues() -> void:
+	for cue in _cues.values():
+		cue.hide()
+
+
+func cue_at(q: int, answer: int, marks: Array, wrong := -1) -> void:
+	var quad: Variant = quadrants[q]
+	if not _cues.has(q):
+		var cue := preload("res://scripts/calibration_hint.gd").new()
+		cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		quad.add_child(cue)
+		cue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_cues[q] = cue
+	_cues[q].show_cue(quad.label, answer, marks, wrong)
+
+
+func lesson_fade(q: int, alpha: float) -> void:
+	quadrants[q].content_root.modulate.a = alpha

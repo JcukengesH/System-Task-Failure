@@ -18,6 +18,7 @@ static func default_data() -> Dictionary:
 		"stats": {},
 		"processed": 0,
 		"modules": {},
+		"lessons": {},
 	}
 
 
@@ -125,6 +126,11 @@ func load_from_cfg(cfg: ConfigFile) -> void:
 		for key in Levels.MOD_NAMES_RU:
 			if saved.has(key):
 				data["modules"][key] = clampi(_coerce_int(saved[key]), 0, Levels.REPAIR_SPAN)
+	var lessons: Variant = cfg.get_value("meta", "lessons", {})
+	if lessons is Dictionary:
+		for key in Levels.MOD_NAMES_RU:
+			if _coerce_bool(lessons.get(key, false)):
+				data["lessons"][key] = true
 	data["stats"] = _read_stats(cfg.get_value("meta", "stats", {}))
 
 
@@ -138,6 +144,7 @@ func save_to_cfg(cfg: ConfigFile) -> void:
 	for i in cleared.size():
 		cfg.set_value("meta", "cleared_%d" % i, bool(cleared[i]))
 	cfg.set_value("meta", "processed", data["processed"])
+	cfg.set_value("meta", "lessons", data["lessons"].duplicate())
 	cfg.set_value("meta", "modules", data["modules"].duplicate())
 	cfg.set_value("meta", "stats", (data["stats"] as Dictionary).duplicate(true))
 
@@ -212,3 +219,4 @@ func recover(level: int, score: int) -> void:
 		var start := 0 if modules.has(key) else int(gates.get(key, count + 1))
 		if count >= start:
 			modules[key] = mini(Levels.REPAIR_SPAN, int(modules.get(key, 0)) + count - start)
+

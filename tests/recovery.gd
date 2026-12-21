@@ -81,6 +81,9 @@ func _test() -> void:
 	s.end_game("aborted")
 	assert(s.meta.data.processed == 90)
 	s.meta.reset()
+	# This accelerated pass covers only scored tasks. See calibration.gd for lessons.
+	for key in Levels.MOD_NAMES_RU:
+		s.meta.data.lessons[key] = true
 	for lv in 5:
 		s.start_level(lv)
 		while s.combo < Levels.target(lv):
@@ -112,6 +115,7 @@ func _test() -> void:
 	s.end_game("aborted")
 	assert(s.meta.data.processed == 771)
 	game.queue_free()
-	await process_frame
+	await create_timer(2.0).timeout
 	print("PASS recovery, migration, snapshot, damage, timer, debug, 795 tasks")
 	quit()
+
