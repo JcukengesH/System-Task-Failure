@@ -52,9 +52,6 @@ func open(title: String, body: String, yes_text := "CONFIRM", no_text := "CANCEL
 	frame.set_border_width_all(2)
 	frame.set_content_margin_all(18.0)
 	_panel.add_theme_stylebox_override("panel", frame)
-	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_panel)
 
@@ -80,6 +77,7 @@ func open(title: String, body: String, yes_text := "CONFIRM", no_text := "CANCEL
 	# после «открыть -> навести -> отменить» сбрасывал бы прогресс.
 	_selected = 1
 	_refresh_rows()
+	TerminalScreen.fit_panel(_panel)
 
 
 ## true — событие принадлежит диалогу, хост обязан его не обрабатывать.

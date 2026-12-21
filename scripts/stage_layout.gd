@@ -66,5 +66,6 @@ func _grid_rects() -> Array:
 
 
 func _set_rect(q: Variant, r: Rect2) -> void:
-	q.position = r.position
+	# При GROW_DIRECTION_BEGIN изменение размера сдвигает узел, поэтому позицию задаём последней.
 	q.size = r.size
+	q.position = r.position

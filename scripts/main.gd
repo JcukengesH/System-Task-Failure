@@ -138,8 +138,15 @@ func _ready() -> void:
 
 	var margin: Node = _margin
 	if margin is MarginContainer:
-		margin.add_theme_constant_override("margin_top", 80)
-		margin.add_theme_constant_override("margin_bottom", 40)
+		# Внутри рамки ЭЛТ оставляем сверху место под паузу, снизу под счётчики.
+		margin.anchor_left = HudBuilder.EDGE
+		margin.anchor_right = 1.0 - HudBuilder.EDGE
+		margin.anchor_top = HudBuilder.EDGE
+		margin.anchor_bottom = 1.0 - HudBuilder.EDGE
+		margin.add_theme_constant_override("margin_left", 0)
+		margin.add_theme_constant_override("margin_right", 0)
+		margin.add_theme_constant_override("margin_top", 64)
+		margin.add_theme_constant_override("margin_bottom", 56)
 
 	_set_game_visible(false)
 
