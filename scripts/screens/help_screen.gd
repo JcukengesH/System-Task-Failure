@@ -42,6 +42,7 @@ func _ready() -> void:
 
 func _show_page() -> void:
 	clear_all()
+	begin_sections()
 	if _page == 0:
 		_show_page_1()
 	else:
@@ -95,6 +96,9 @@ func _flip_page(step: int) -> void:
 
 func _render(lines: Array) -> void:
 	for line in lines:
+		if line is Dictionary and line.has("section_break"):
+			next_section()
+			continue
 		if typeof(line) == TYPE_DICTIONARY:
 			add_line(
 				str(line.get("text", "")),
@@ -134,6 +138,7 @@ func _show_page_1() -> void:
 		{"text": "    |          |          |      K4: 4 — чётная    -> [2]", "size": 18, "color": DIM},
 		{"text": "    +----------+----------+", "size": 18, "color": DIM},
 		{"text": "", "size": 8},
+		{"section_break": true},
 		{"text": "  УРОВНИ", "size": 22, "color": YELLOW},
 	]
 	for i in range(Levels.LEVELS.size()):
@@ -178,6 +183,7 @@ func _show_page_2() -> void:
 		{"text": "                снизу цифра+цифра; судим обычный знак (L3)", "size": 19},
 		{"text": "    РЕРОЛ+      не на каждом символе, раз в секунду (L3)", "size": 19},
 		{"text": "                меняет знак — жми по видимому, сразу можно по прошлому", "size": 19},
+		{"section_break": true},
 		{"text": "    ЗАТУХАНИЕ+  не каждый знак гаснет за 1,5 c — (L3)", "size": 19},
 		{"text": "                жми по памяти", "size": 19},
 		{"text": "    СМЕЩЕНИЕ+   не на каждом символе; красен ровно (L4)", "size": 19},

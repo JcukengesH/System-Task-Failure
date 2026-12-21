@@ -8,6 +8,7 @@ var _skipped: bool = false
 
 func _ready() -> void:
 	super._ready()
+	reserve_page(57, 26)
 	SFX.booting()
 	_run_boot()
 

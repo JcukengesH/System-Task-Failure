@@ -14,6 +14,8 @@ var _items: Array = []
 var _selected: int = 0
 var _item_labels: Array = []
 var _locked: bool = false
+var _header: Array[Label] = []
+var _status: Label
 
 
 func set_unlocks(unlocks: PackedStringArray) -> void:
@@ -31,22 +33,55 @@ func _ready() -> void:
 
 func _show_menu() -> void:
 	clear_all()
-	add_line("", Color.WHITE, 22)
-	add_line("  +======================================+", Color.WHITE, 22)
-	add_line("  |     TERMINAL PROTOCOL  v1.0          |", Color.WHITE, 22)
-	add_line("  |          > MAIN MENU <               |", Color.WHITE, 22)
-	add_line("  +======================================+", Color.WHITE, 22)
-	add_line("", Color.WHITE, 20)
+	add_line("AWARD SYSTEMS   /   TERMINAL PROTOCOL  v1.0", Color(0.55, 0.62, 0.59), 15)
+	_status = add_line("", Color(0.4, 1.0, 0.4), 15)
+	add_line("", Color.WHITE, 12)
+	var border := Color(0.7, 0.78, 0.72)
+	_header = [
+		add_line("", border, 22),
+		add_line("", Color(1.0, 0.85, 0.2), 22),
+		add_line("", Color.WHITE, 22),
+		add_line("", border, 22),
+	]
+	add_line("", Color.WHITE, 14)
 
 	_item_labels.clear()
 	for i in _items.size():
-		var lbl := add_line("", Color.WHITE, 24)
+		var lbl := add_line("", Color.WHITE, 22)
 		_item_labels.append(lbl)
 
-	add_line("", Color.WHITE, 20)
-	add_line("  [W/S] NAVIGATE   [ENTER] SELECT   [MOUSE] CLICK   [ESC] QUIT",
-		Color(0.6, 0.6, 0.6), 16)
+	add_line("", Color.WHITE, 12)
+	add_line("AUTHORIZED PERSONNEL ONLY", Color(0.35, 0.42, 0.39), 14)
+	add_line("[W/S] NAVIGATE   [ENTER] SELECT   [MOUSE] CLICK   [ESC] QUIT",
+		Color(0.6, 0.6, 0.6), 14)
 	_update_selection()
+	get_viewport().size_changed.connect(_resize_header)
+	_resize_header.call_deferred()
+
+
+# Рамка и статус занимают ширину страницы с учётом числа открытых пунктов.
+func _resize_header() -> void:
+	if _locked or not is_inside_tree():
+		return
+	var vp := get_viewport_rect().size
+	if vp.y <= 0.0:
+		return
+	var height := _vbox.get_combined_minimum_size().y
+	var cell := _local_cell_width(_header[0])
+	var columns := clampi(floori(height * vp.aspect() / cell), 42, 100)
+	var edge := "+" + "=".repeat(columns - 2) + "+"
+	_header[0].text = edge
+	_header[1].text = _title_row("IMPERATOR OPERATIONS", columns)
+	_header[2].text = _title_row("MAIN MENU", columns)
+	_header[3].text = edge
+	var status_width := floori(columns * cell / _local_cell_width(_status))
+	var right := "SESSION: READY"
+	_status.text = "STATUS: ONLINE".rpad(status_width - right.length()) + right
+
+
+func _title_row(title: String, columns: int) -> String:
+	var left := floori((columns - 2 - title.length()) * 0.5)
+	return "|" + (" ".repeat(left) + title).rpad(columns - 2) + "|"
 
 
 func _update_selection() -> void:
@@ -55,7 +90,7 @@ func _update_selection() -> void:
 		if not is_instance_valid(lbl):
 			continue
 		var sel: bool = i == _selected
-		lbl.text = "  " + String(_items[i])
+		lbl.text = "  %02d  %s" % [i + 1, String(_items[i])]
 		set_inverted(lbl, sel, Color(0.7, 0.7, 0.7), true)
 		set_cursor_at(lbl, sel and _cursor_on)
 

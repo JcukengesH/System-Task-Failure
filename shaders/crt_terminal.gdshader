@@ -15,7 +15,7 @@ shader_type canvas_item;
 
 // Захват всего кадра (весь UI лежит ниже этого слоя). filter_linear_mipmap
 // обязателен: ореол люминофора читается с мипмапов экранной текстуры.
-uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 
 // ---------- Общие (балансировка / меню настроек / управление из кода) ----------
 uniform float master_intensity : hint_range(0.0, 1.0) = 1.0;			// общий микс эффекта
@@ -80,8 +80,7 @@ void fragment() {
 
 	// 3. Срыв строчной развертки (Horizontal Sync Tearing): случайные
 	// горизонтальные полосы резко сдвигаются по X во время glitch_spike,
-	// «разрезая» строки. Тик выбора полос ~15 Гц; выход за край заворачивает
-	// строку (wrap) — как на мониторе со сдвинутой фазой строчной развёртки.
+	// «разрезая» строки. Тик выбора полос ~15 Гц. За краем строки луч гаснет.
 	if (spike > 0.05) {
 		float bt = floor(TIME * 15.0);
 		float fb = uv.y * res.y / TEAR_BAND_ROWS;
@@ -91,7 +90,7 @@ void fragment() {
 			float hlf = fract(sel * 41.37) * 2.0 - 1.0;
 			float fr = fract(fb);
 			float aa = clamp(min(fr, 1.0 - fr) * TEAR_BAND_ROWS / TEAR_AA_ROWS, 0.0, 1.0);
-			uv.x = fract(uv.x + hlf * (14.0 + 96.0 * spike) * px.x * aa * spike);
+			uv.x += hlf * (14.0 + 96.0 * spike) * px.x * aa * spike;
 		}
 	}
 
@@ -119,8 +118,6 @@ void fragment() {
 	bool in_scan = sy >= 0.0 && sy <= 1.0;
 	// 1.0 в полосе «вне развёртки» (сверху при vertical roll), 0.0 в кадре.
 	float band_h = in_scan ? 0.0 : 1.0;
-	// X не клампим: сдвиг срыва строки должен заворачиваться на противоположный
-	// край (fract при выборке), как на мониторе со сдвинутой фазой развёртки.
 	vec2 suv = vec2(uv.x, clamp(sy, 0.0, 1.0));
 
 	// ============ Геометрия плоского кинескопа ============
@@ -134,13 +131,12 @@ void fragment() {
 	vec2 gc = guv - 0.5;
 	vec2 ca = gc * dot(gc, gc) * corner_chromatic_aberration * 0.004;
 	ca += gc / max(length(gc), 1e-4) * spot * 0.0075;
-	// Выборка: X по wrap-логике строки (fract), Y — clamp (кадр не заворачивается).
 	vec3 core;
 	if (in_scan) {
 		core = vec3(
-			texture(screen_texture, vec2(fract(guv.x - ca.x), clamp(guv.y - ca.y, 0.0, 1.0))).r,
-			texture(screen_texture, vec2(fract(guv.x), clamp(guv.y, 0.0, 1.0))).g,
-			texture(screen_texture, vec2(fract(guv.x + ca.x), clamp(guv.y + ca.y, 0.0, 1.0))).b
+			texture(screen_texture, guv - ca).r,
+			texture(screen_texture, guv).g,
+			texture(screen_texture, guv + ca).b
 		);
 	} else {
 		// Полоса вне развёртки: почти чёрная (линейные доли), с редкими тусклыми
@@ -166,6 +162,12 @@ void fragment() {
 	halo = halo * 0.75 + wide * 0.25;
 	float hlum = dot(halo, vec3(0.299, 0.587, 0.114));
 	vec3 col = core + halo * smoothstep(0.12, 0.55, hlum) * bloom_intensity * 1.35;
+
+	// За границей кадра гасим и ядро, и ореол, чтобы крайний пиксель
+	// не растягивался по стеклу. Строки синхроимпульса сохраняем.
+	if (in_scan && max(abs(gc.x), abs(gc.y)) > 0.5) {
+		col = vec3(0.0);
+	}
 
 	// ============ Развёртка растра ============
 	// Сканлайны: плавная синусоида на аппаратные строки (2 px период),

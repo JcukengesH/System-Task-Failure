@@ -7,6 +7,9 @@ extends RefCounted
 # Правил забега HudBuilder не знает: только строит ноды и печатает значения,
 # которые передаёт вызывающий (main/SessionRules).
 
+# Отступ от закруглённых краёв ЭЛТ в долях окна, общий для поля и индикаторов.
+const EDGE := 0.025
+
 var timer_bar: StatBar
 var combo_bar: StatBar
 var bytes_label: Label
@@ -40,10 +43,10 @@ func create_bars(time_max: float, combo_max: float) -> void:
 	timer_bar.font_size = 12
 	timer_bar.style = StatBar.Style.SIMPLE
 	timer_bar.max_value = time_max
-	timer_bar.anchor_left = 0.0
-	timer_bar.anchor_right = 1.0
-	timer_bar.anchor_top = 0.0
-	timer_bar.anchor_bottom = 0.0
+	timer_bar.anchor_left = EDGE
+	timer_bar.anchor_right = 1.0 - EDGE
+	timer_bar.anchor_top = EDGE
+	timer_bar.anchor_bottom = EDGE
 	timer_bar.offset_bottom = 20.0
 	timer_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_host.add_child(timer_bar)
@@ -54,10 +57,10 @@ func create_bars(time_max: float, combo_max: float) -> void:
 	combo_bar.style = StatBar.Style.SEGMENTS
 	combo_bar.max_value = combo_max
 	combo_bar.segments = 4
-	combo_bar.anchor_left = 0.0
-	combo_bar.anchor_right = 1.0
-	combo_bar.anchor_top = 1.0
-	combo_bar.anchor_bottom = 1.0
+	combo_bar.anchor_left = EDGE
+	combo_bar.anchor_right = 1.0 - EDGE
+	combo_bar.anchor_top = 1.0 - EDGE
+	combo_bar.anchor_bottom = 1.0 - EDGE
 	combo_bar.offset_top = -28.0
 	combo_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_host.add_child(combo_bar)
@@ -67,11 +70,11 @@ func create_bars(time_max: float, combo_max: float) -> void:
 func build_meta_hud() -> void:
 	bytes_label = Label.new()
 	bytes_label.name = "BytesLabel"
-	bytes_label.anchor_top = 1.0
-	bytes_label.anchor_bottom = 1.0
-	bytes_label.offset_left = 12
+	bytes_label.anchor_left = EDGE
+	bytes_label.anchor_right = 0.5
+	bytes_label.anchor_top = 1.0 - EDGE
+	bytes_label.anchor_bottom = 1.0 - EDGE
 	bytes_label.offset_top = -52.0
-	bytes_label.offset_right = 260
 	bytes_label.offset_bottom = -30.0
 	bytes_label.add_theme_font_size_override("font_size", 15)
 	bytes_label.add_theme_color_override("font_color", Color(0.45, 1.0, 0.45))
@@ -81,13 +84,11 @@ func build_meta_hud() -> void:
 
 	progress_label = Label.new()
 	progress_label.name = "ProgressLabel"
-	progress_label.anchor_left = 1.0
-	progress_label.anchor_right = 1.0
-	progress_label.anchor_top = 1.0
-	progress_label.anchor_bottom = 1.0
-	progress_label.offset_left = -260
+	progress_label.anchor_left = 0.5
+	progress_label.anchor_right = 1.0 - EDGE
+	progress_label.anchor_top = 1.0 - EDGE
+	progress_label.anchor_bottom = 1.0 - EDGE
 	progress_label.offset_top = -52.0
-	progress_label.offset_right = -12
 	progress_label.offset_bottom = -30.0
 	progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	progress_label.add_theme_font_size_override("font_size", 15)
@@ -127,11 +128,11 @@ func flash_byte_gain(amount: int, bytes_text: String) -> void:
 	# Всплывающий «+N B» над счётчиком: вверх + затухание.
 	var pop := Label.new()
 	pop.text = "+%d B" % amount
-	pop.anchor_top = 1.0
-	pop.anchor_bottom = 1.0
-	pop.offset_left = 12
+	pop.anchor_left = EDGE
+	pop.anchor_right = 0.5
+	pop.anchor_top = 1.0 - EDGE
+	pop.anchor_bottom = 1.0 - EDGE
 	pop.offset_top = -74.0
-	pop.offset_right = 160
 	pop.offset_bottom = -54.0
 	pop.add_theme_font_size_override("font_size", 15)
 	pop.add_theme_color_override("font_color", Color(0.45, 1.0, 0.45))
@@ -164,6 +165,8 @@ func build_pause_indicator() -> void:
 	pause_indicator = Label.new()
 	pause_indicator.text = "|| ПАУЗА ||"
 	pause_indicator.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	pause_indicator.anchor_top = EDGE
+	pause_indicator.anchor_bottom = EDGE
 	pause_indicator.offset_top = 24
 	pause_indicator.offset_bottom = 48
 	pause_indicator.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -18,6 +18,7 @@ var _hovered: int = -1
 
 func _ready() -> void:
 	super._ready()
+	reserve_page(39, 21)
 	_start_input_delay()
 	_run()
 

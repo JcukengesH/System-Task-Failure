@@ -31,6 +31,7 @@ var _menu_ready: bool = false
 
 func _ready() -> void:
 	super._ready()
+	begin_sections(Vector2i(48, 17), Vector2i(62, 21))
 	_start_input_delay()
 	_run()
 
@@ -114,6 +115,7 @@ func _run() -> void:
 			if _handled:
 				return
 
+	next_section()
 	add_line("", Color.WHITE, 20)
 	add_line("  *** *** *** *** *** *** *** *** ***", Color(1, 0.1, 0.1), 22)
 	add_line("  !!!   PROTOCOL INTERRUPTED    !!!", Color(1, 0.1, 0.1), 26)

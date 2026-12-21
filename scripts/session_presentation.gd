@@ -185,14 +185,20 @@ func _apply_shift(quad: Variant, quad_index: int, text: String, mark: int) -> vo
 		ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(ov)
 		_shift_overlays[quad_index] = ov
+		# ItemDisplay первым подбирает кегль при ресайзе, затем обновляем подсветку.
+		quad.resized.connect(_sync_shift_size.bind(quad.label, ov))
 	var glyph := PackedStringArray()
 	for i in range(text.length()):
 		glyph.append(text[i] if i == mark else " ")
 	ov.text = "".join(glyph)
 	ov.add_theme_font_override("font", quad.label.get_theme_font("font"))
-	ov.add_theme_font_size_override("font_size", int(quad.label.get_theme_font_size("font_size")))
+	_sync_shift_size(quad.label, ov)
 	ov.add_theme_color_override("font_color", SHIFT_RED)
 	ov.visible = true
+
+
+func _sync_shift_size(label: Label, overlay: Label) -> void:
+	overlay.add_theme_font_size_override("font_size", label.get_theme_font_size("font_size"))
 
 
 func _hide_shift(quad_index: int) -> void:

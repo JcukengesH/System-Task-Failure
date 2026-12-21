@@ -30,6 +30,7 @@ var _keypad_hover := -1  # индекс подсвеченной строки, -
 
 func _ready() -> void:
 	super._ready()
+	begin_sections(Vector2i(38, 16), Vector2i(45, 22))
 	_run()
 
 
@@ -68,6 +69,7 @@ func _run() -> void:
 		if not is_inside_tree():
 			return
 
+	next_section()
 	add_line("", Color.WHITE, 20)
 	add_line("  *** *** *** *** *** *** *** *** ***", Color(0.4, 1.0, 0.4), 22)
 	add_line("  !!!   PROTOCOL ARMED         !!!", Color(0.4, 1.0, 0.4), 26)

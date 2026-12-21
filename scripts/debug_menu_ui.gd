@@ -15,12 +15,8 @@ static func build(host: Node, on_pick: Callable) -> PanelContainer:
 	var debug_menu := PanelContainer.new()
 	debug_menu.name = "DebugMenu"
 	debug_menu.visible = false
-	debug_menu.set_anchors_preset(Control.PRESET_CENTER)
-	# Ширина под все колонки каталога (5 кнопок по 110 + зазоры + поля).
-	debug_menu.offset_left = -330
-	debug_menu.offset_right = 330
-	debug_menu.offset_top = -150
-	debug_menu.offset_bottom = 150
+	# Ширина под пять колонок каталога, высота по содержимому.
+	debug_menu.custom_minimum_size = Vector2(660, 0)
 
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0, 0, 0, 0.95)
@@ -49,6 +45,7 @@ static func build(host: Node, on_pick: Callable) -> PanelContainer:
 	vbox.add_child(sub)
 
 	var columns := HBoxContainer.new()
+	columns.alignment = BoxContainer.ALIGNMENT_CENTER
 	columns.add_theme_constant_override("separation", 10)
 	vbox.add_child(columns)
 
@@ -75,6 +72,7 @@ static func build(host: Node, on_pick: Callable) -> PanelContainer:
 		col.add_child(btn)
 
 	host.add_child(debug_menu)
+	TerminalScreen.fit_panel(debug_menu)
 	return debug_menu
 
 
