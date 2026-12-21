@@ -2,23 +2,14 @@ extends TerminalScreen
 
 signal restart_requested
 signal menu_requested
-signal shop_requested
 
 var reason: String = "fail_error"
 var failed_level: int = 1
 var progress_pct: int = 0
-var bytes_earned: int = 0
-var bytes_balance: int = 0
-# Гейт магазина (решение владельца 28.11): ставит run_flow из
-# MetaStore.shop_unlocked(); до победы на L1 пункт «OPEN SYSTEM UPDATE»
-# не строится, индексы и клавиши-шорткаты сдвигаются за списком. Дефолт
-# false — отказ «забыли проставить» безопасен: магазин не протекает.
-var shop_unlocked: bool = false
 
 # Пункты меню: [метка, машинное действие].
 const ITEM_DEFS := [
 	["RESTART PROTOCOL", "restart"],
-	["OPEN SYSTEM UPDATE", "shop"],
 	["RETURN TO MAIN MENU", "menu"],
 ]
 
@@ -51,7 +42,7 @@ func _reason_code() -> String:
 		"timeout":
 			return "CONNECTION TIMEOUT / SIGNAL LOST"
 		"fail_error":
-			return "INVALID INPUT / AUTHORIZATION MISMATCH"
+			return "SYSTEM INTEGRITY LOST"
 		"aborted":
 			return "SEQUENCE ABORTED"
 		_:
@@ -63,7 +54,7 @@ func _reason_ru() -> String:
 		"timeout":
 			return "ВРЕМЯ ИСТЕКЛО"
 		"fail_error":
-			return "НЕВЕРНЫЙ ОТВЕТ"
+			return "НАРУШЕНА ЦЕЛОСТНОСТЬ СИСТЕМЫ"
 		"aborted":
 			return "ПРОЦЕСС ОСТАНОВЛЕН ПОЛЬЗОВАТЕЛЕМ"
 		_:
@@ -128,9 +119,6 @@ func _run() -> void:
 	add_line("> ERROR CODE : " + _reason_code(), Color(1, 0.6, 0.2), 20)
 	add_line("> REASON     : " + _reason_ru(), Color(1, 0.6, 0.2), 20)
 	add_line("> STATUS     : TERMINATED  (PROGRESS: %d%%)" % progress_pct, Color(1, 0.6, 0.2), 20)
-	if bytes_earned > 0:
-		add_line("> SALARY     : +%d BYTES" % bytes_earned, Color(0.45, 1.0, 0.45), 20)
-	add_line("> BALANCE    : %d BYTES" % bytes_balance, Color(0.45, 1.0, 0.45), 20)
 
 	await get_tree().create_timer(0.4).timeout
 	if _handled:
@@ -146,8 +134,6 @@ func _build_menu() -> void:
 	_item_labels.clear()
 	_items.clear()
 	for def: Array in ITEM_DEFS:
-		if String(def[1]) == "shop" and not shop_unlocked:
-			continue
 		_items.append(def)
 		_item_labels.append(add_line("", Color.WHITE, 24))
 	add_line("", Color.WHITE, 20)
@@ -203,16 +189,12 @@ func _activate(idx: int) -> void:
 	get_viewport().set_input_as_handled()
 	SFX.key()
 	match String(_items[idx][1]):
-		"shop":
-			shop_requested.emit()
 		"menu":
 			_exit_to_menu()
 		_:
 			restart_requested.emit()
 
 
-# Активация по машинному действию: индексы списка плывут от гейта магазина
-# (KEY_ESCAPE / «любая клавиша» не должны зависеть от позиции).
 func _activate_action(action: String) -> void:
 	for i in _items.size():
 		if String(_items[i][1]) == action:

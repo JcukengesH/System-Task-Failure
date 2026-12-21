@@ -1,28 +1,8 @@
 class_name MetaStore
 extends RefCounted
-# Единственный владелец прогресса (формат сохранений v2, этап 3 R-025):
-# кошелёк байтов, флаг Boot, пройденные уровни L0–L4, уровни покупок магазина
-# (Levels.SHOP), посайтовая статистика забегов (для будущего log.txt).
-# Все числа — из каталога Levels; здесь только хранение, правила покупок и
-# сериализация секции [meta] конфига user://. Старая этапная модель
-# (stages/tolerance/rollback/skip/life) удалена вместе с meta.gd; миграции нет
-# (решение владельца, level_balance.md §7): файл без маркера save_version=2
-# (этапный или битый) молча даёт default_data(). Геттеры эффектов забега
-# подключаются на этапе 4а.
-# save()/SFX/обновление витрины остаются у контроллера (main.gd).
+const _STATS_FIELDS := ["runs", "errors", "score_best"]
 
-# Поля записи статистики уровня (кроме score_best — клампятся от мусора).
-const _STATS_FIELDS := ["runs", "errors", "bytes", "score_best"]
-
-# Версия формата секции [meta]. Пишется в каждой записи; файл без неё или с
-# другим значением — СТАРЫЙ (этапная модель), читается как чистый прогресс:
-# миграции нет (level_balance.md §7). Ключ bytes в старом формате существует
-# с тем же именем, поэтому без маркера версия не определима, а старый кошелёк
-# молча перетекает в новый (поймано независимым зондом 28.11).
-const SAVE_VERSION := 2
-
-# Ключи словаря data см. default_data(): bytes, boot_done, levels_cleared,
-# purchases, stats.
+const SAVE_VERSION := 3
 var data: Dictionary = default_data()
 
 
@@ -32,15 +12,12 @@ static func default_data() -> Dictionary:
 	var cleared: Array[bool] = []
 	for i in Levels.LEVELS.size():
 		cleared.append(false)
-	var purchases: Dictionary = {}
-	for item: Dictionary in Levels.SHOP:
-		purchases[String(item.get("key", ""))] = 0
 	return {
-		"bytes": 0,
 		"boot_done": false,
 		"levels_cleared": cleared,
-		"purchases": purchases,
 		"stats": {},
+		"processed": 0,
+		"modules": {},
 	}
 
 
@@ -49,125 +26,10 @@ func snapshot() -> Dictionary:
 	return data.duplicate(true)
 
 
-# Полный сброс прогресса: только секция [meta] (байты, Boot, уровни, покупки,
+# Полный сброс прогресса: только секция [meta] (модули, Boot, уровни,
 # статистика). Настройки/биндинги — вне ответственности MetaStore.
 func reset() -> void:
 	data = default_data()
-
-
-func balance() -> int:
-	return int(data["bytes"])
-
-
-func add_bytes(amount: int) -> void:
-	data["bytes"] = balance() + amount
-
-
-# ---------- Покупки (7 товаров Levels.SHOP, уровни 0..max_level) ----------
-
-# Текущий уровень товара (0 = не куплено). Неизвестный ключ — 0 + warning.
-# Публичный — для витрины эффектов этапа 4а и живых проб; сама витрина магазина
-# читает snapshot(), а не этот метод.
-func purchase_level(key: String) -> int:
-	if not (data["purchases"] as Dictionary).has(key):
-		push_warning("MetaStore.purchase_level: товар \"%s\" не найден" % key)
-		return 0
-	return int((data["purchases"] as Dictionary)[key])
-
-
-func _purchase(key: String) -> int:
-	# Внутренний доступ без warning: эффект читается и для незакрытых ключей.
-	return int((data["purchases"] as Dictionary).get(key, 0))
-
-
-# Установка уровня покупки с клампом 0..max_level товара. Неизвестный ключ —
-# warning и ничего (Levels.shop_item сам печатает предупреждение).
-func set_purchase_level(key: String, level: int) -> void:
-	var item: Dictionary = Levels.shop_item(key)
-	if item.is_empty():
-		return
-	var max_lvl: int = int(item.get("max_level", 0))
-	(data["purchases"] as Dictionary)[key] = clampi(level, 0, max_lvl)
-
-
-# Купить можно, если потолок не достигнут и байтов хватает на цену СЛЕДУЮЩЕГО
-# уровня (prices[текущий]). Гейда «предыдущий уровень товара куплен» нет —
-# уровни внутри товара линейны по построению.
-func can_buy(key: String) -> bool:
-	var item: Dictionary = Levels.shop_item(key)
-	if item.is_empty():
-		return false
-	var lvl: int = _purchase(key)
-	if lvl >= int(item.get("max_level", 0)):
-		return false
-	var prices: Variant = item.get("prices", null)
-	if not (prices is Array) or lvl >= (prices as Array).size():
-		push_warning("MetaStore.can_buy: товар \"%s\" без цены уровня %d" % [key, lvl])
-		return false
-	return balance() >= int(prices[lvl])
-
-
-# Атомарная покупка: либо списывает байты и поднимает уровень, либо нет.
-func try_buy(key: String) -> bool:
-	if not can_buy(key):
-		return false
-	var prices: Array = Levels.shop_item(key).get("prices", []) as Array
-	var price: int = int(prices[_purchase(key)])
-	data["bytes"] = balance() - price
-	set_purchase_level(key, _purchase(key) + 1)
-	return true
-
-
-# Дебаг-цикл уровня покупки (F2, только debug-сборки): без байтов и мимо
-# can_buy. Не «вкл/выкл», а +1 к уровню с перекатом на потолке в 0 (несколько
-# нажатий прогоняют все уровни товара). Именно это показывает статус витрины
-# («ЦИКЛ УРОВНЯ +1 -> 0 (бесплатно)»). Возвращает false для неизвестного ключа.
-func debug_cycle(key: String) -> bool:
-	var item: Dictionary = Levels.shop_item(key)
-	if item.is_empty():
-		return false
-	var cycle: int = int(item.get("max_level", 0)) + 1
-	set_purchase_level(key, (_purchase(key) + 1) % cycle)
-	return true
-
-
-# ---------- Геттеры эффектов забега (потребитель — SessionRules, уровень 4а) ----------
-
-# Потолок допускаемых ошибок на уровень = уровень backup+ (0: первая фатальна).
-func error_limit() -> int:
-	return clampi(_purchase("backup_plus"), 0, Levels.ERROR_LIMIT_MAX)
-
-
-# Вычет оставшегося времени за ошибку, сек = ERROR_DEDUCT[уровень backup%].
-func error_deduct() -> float:
-	var idx: int = clampi(_purchase("backup_pct"), 0, Levels.ERROR_DEDUCT.size() - 1)
-	return float(Levels.ERROR_DEDUCT[idx])
-
-
-# Байт за верный ответ с учётом bytes+.
-func byte_gain() -> int:
-	return Levels.BYTE_GAIN_BASE + Levels.BYTE_GAIN_STEP * _purchase("bytes_plus")
-
-
-# Шанс дропа байта с учётом bytes%.
-func byte_drop_chance() -> float:
-	var lvl: int = _purchase("bytes_pct")
-	return clampf(Levels.BYTE_DROP_BASE + Levels.BYTE_DROP_STEP * lvl, 0.0, 1.0)
-
-
-# Шанс «чистого» символа без модификатора (err%).
-func clean_chance() -> float:
-	return clampf(Levels.CLEAN_CHANCE_STEP * _purchase("err_pct"), 0.0, 1.0)
-
-
-# Шанс запуска цепочки после верного ответа (chain%).
-func chain_chance() -> float:
-	return clampf(Levels.CHAIN_CHANCE_STEP * _purchase("chain_pct"), 0.0, 1.0)
-
-
-# Длина цепочки автоответов в символах (chain+; 0 = цепочек нет).
-func chain_len() -> int:
-	return _purchase("chain_plus")
 
 
 # ---------- Прогрессия уровней ----------
@@ -184,8 +46,6 @@ func complete_boot() -> void:
 
 
 # Разблокированные пост-победные экраны (порядок каталога) — пункты меню.
-# С 28.11 сюда попадает и магазин (unlocks L1 = «SYSTEM UPDATE»): не заглушка,
-# а живой экран — путь показа после победы у него свой (main._on_menu_action).
 # Логика «навсегда» (§6 п.5): состояние выводится из levels_cleared, своих
 # флагов в сохранении нет — сброс прогресса убирает пункты автоматически.
 func unlocked_screens() -> PackedStringArray:
@@ -198,15 +58,6 @@ func unlocked_screens() -> PackedStringArray:
 				out.append(unlock)
 	return out
 
-
-# Гейт магазина (решение владельца 28.11): «SYSTEM UPDATE» доступен навсегда
-# после победы на L1 — выводится из levels_cleared[SHOP_GATE_LEVEL], своих
-# флагов нет (§6 п.5, тот же источник, что у пункта меню). Потребитель —
-# экран поражения: с него магазин раньше открывался с первого же провала.
-func shop_unlocked() -> bool:
-	var cleared: Array = data["levels_cleared"]
-	var gate: int = Levels.SHOP_GATE_LEVEL
-	return gate >= 0 and gate < cleared.size() and bool(cleared[gate])
 
 
 # Первый непройденный играбельный уровень — старт нового забега из меню.
@@ -235,7 +86,7 @@ func mark_cleared(level: int) -> void:
 # Итог фактического забега в статистику уровня (будущий log.txt):
 # runs+1, суммы ошибок/байтов, рекорд очков. Значения клампятся — запись идёт
 # и из данных, которые могли прийти мусором из старого конфига.
-func record_level_run(level: int, score: int, errors: int, bytes_gained: int) -> void:
+func record_level_run(level: int, score: int, errors: int) -> void:
 	if level < 0 or level >= Levels.LEVELS.size():
 		push_warning("MetaStore.record_level_run: уровень %d вне 0..%d" % [level, Levels.LEVELS.size() - 1])
 		return
@@ -248,35 +99,32 @@ func record_level_run(level: int, score: int, errors: int, bytes_gained: int) ->
 	var entry: Dictionary = raw as Dictionary if raw is Dictionary else _default_stats_entry()
 	entry["runs"] = _coerce_int(entry.get("runs", 0)) + 1
 	entry["errors"] = _coerce_int(entry.get("errors", 0)) + maxi(0, errors)
-	entry["bytes"] = _coerce_int(entry.get("bytes", 0)) + maxi(0, bytes_gained)
 	entry["score_best"] = maxi(_coerce_int(entry.get("score_best", 0)), maxi(0, score))
 	stats[key] = entry
 
 
 static func _default_stats_entry() -> Dictionary:
-	return {"runs": 0, "errors": 0, "bytes": 0, "score_best": 0}
+	return {"runs": 0, "errors": 0, "score_best": 0}
 
 
-# ---------- Сериализация секции [meta] (формат v2) ----------
+# ---------- Сериализация секции [meta] (формат v3) ----------
 
 # Чтение из уже загруженного ConfigFile (вызывающий — settings_io.load_settings).
-# Файл СТАРОГО формата (без маркера save_version=2) и битый дают чистый
-# прогресс: миграции нет (level_balance.md §7), поэтому каждый ключ читается
-# с дефолтом из свежего default_data().
+# Переносим уровни и статистику v2. Валюта и товары не конвертируются.
 func load_from_cfg(cfg: ConfigFile) -> void:
 	data = default_data()
-	if _coerce_int(cfg.get_value("meta", "save_version", 0)) != SAVE_VERSION:
+	if _coerce_int(cfg.get_value("meta", "save_version", 0)) not in [2, SAVE_VERSION]:
 		return
-	data["bytes"] = maxi(0, _coerce_int(cfg.get_value("meta", "bytes", 0)))
 	data["boot_done"] = _coerce_bool(cfg.get_value("meta", "boot_done", false))
 	var cleared: Array = data["levels_cleared"]
 	for i in cleared.size():
 		cleared[i] = _coerce_bool(cfg.get_value("meta", "cleared_%d" % i, false))
-	for item: Dictionary in Levels.SHOP:
-		var key: String = String(item.get("key", ""))
-		if key == "":
-			continue
-		set_purchase_level(key, _coerce_int(cfg.get_value("meta", "buy_" + key, 0)))
+	data["processed"] = clampi(_coerce_int(cfg.get_value("meta", "processed", 0)), 0, 1000000000)
+	var saved: Variant = cfg.get_value("meta", "modules", {})
+	if saved is Dictionary:
+		for key in Levels.MOD_NAMES_RU:
+			if saved.has(key):
+				data["modules"][key] = clampi(_coerce_int(saved[key]), 0, Levels.REPAIR_SPAN)
 	data["stats"] = _read_stats(cfg.get_value("meta", "stats", {}))
 
 
@@ -284,19 +132,13 @@ func load_from_cfg(cfg: ConfigFile) -> void:
 # ВАЖНО: settings_io обязан вызвать cfg.erase_section("meta") до этого —
 # иначе ключи старого формата переживут смену формата (cfg.load подгружает файл).
 func save_to_cfg(cfg: ConfigFile) -> void:
-	# Маркер формата: по нему load_from_cfg отличает v2-сейв от этапного
-	# (старый файл даёт чистый прогресс, а не унаследованные bytes).
 	cfg.set_value("meta", "save_version", SAVE_VERSION)
-	cfg.set_value("meta", "bytes", int(data["bytes"]))
 	cfg.set_value("meta", "boot_done", bool(data["boot_done"]))
 	var cleared: Array = data["levels_cleared"]
 	for i in cleared.size():
 		cfg.set_value("meta", "cleared_%d" % i, bool(cleared[i]))
-	for item: Dictionary in Levels.SHOP:
-		var key: String = String(item.get("key", ""))
-		if key == "":
-			continue
-		cfg.set_value("meta", "buy_" + key, _purchase(key))
+	cfg.set_value("meta", "processed", data["processed"])
+	cfg.set_value("meta", "modules", data["modules"].duplicate())
 	cfg.set_value("meta", "stats", (data["stats"] as Dictionary).duplicate(true))
 
 
@@ -351,3 +193,22 @@ static func _coerce_int(v: Variant) -> int:
 			return int(v)  # "12" -> 12; "мусор" -> 0 (Godot не бросает)
 		_:
 			return 0
+
+
+func profile() -> Dictionary:
+	return Levels.recovery_profile(data["processed"], data["modules"])
+
+
+func recover(level: int, score: int) -> void:
+	if level < Levels.FIRST_PLAYABLE or level >= Levels.LEVELS.size():
+		return
+	var count := clampi(score, 0, Levels.target(level))
+	data["processed"] = mini(1000000000, int(data["processed"]) + count)
+	var modules: Dictionary = data["modules"]
+	var gates := Levels.mods(level)
+	for key in Levels.MOD_NAMES_RU:
+		# Once discovered, all later answers count, including earlier
+		# segments on a retry. Never credit answers before first discovery.
+		var start := 0 if modules.has(key) else int(gates.get(key, count + 1))
+		if count >= start:
+			modules[key] = mini(Levels.REPAIR_SPAN, int(modules.get(key, 0)) + count - start)

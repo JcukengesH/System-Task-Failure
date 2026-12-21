@@ -5,7 +5,7 @@ extends RefCounted
 # Применение значений (MusicDeck/SFX) — забота main.gd; секция [meta]
 # принадлежит MetaStore — сюда передаётся ссылкой для чтения/записи cfg.
 
-const SETTINGS_PATH := "user://terminal_settings.cfg"
+const SETTINGS_PATH := "user://terminal_recovery.cfg"
 
 # Шрифтовые привязки (пользовательские клавиши/кнопки мыши для ответов).
 var binding_answer1: InputEvent = null
@@ -23,7 +23,8 @@ func load_settings(meta: MetaStore) -> void:
 	binding_answer1 = _default_key_binding(KEY_1)
 	binding_answer2 = _default_key_binding(KEY_2)
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
+	var path := SETTINGS_PATH if FileAccess.file_exists(SETTINGS_PATH) else "user://terminal_settings.cfg"
+	if cfg.load(path) == OK:
 		binding_answer1 = _read_binding(cfg, "answer1", binding_answer1)
 		binding_answer2 = _read_binding(cfg, "answer2", binding_answer2)
 		music_volume = clampf(cfg.get_value("audio", "volume", 0.8), 0.0, 1.0)

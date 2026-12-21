@@ -28,7 +28,7 @@ const STUBS := {
 	"system check": {
 		"prompt": "C:\\SYS> SC /VERIFY",
 		"title": "SYSTEM CHECK",
-		"lines": ["", "Диагностика терминала. Модуль не реализован:", "содержимое назначит владелец (level_balance.md §6a п.2)."],
+		"lines": [],
 	},
 	"stress test": {
 		"prompt": "C:\\SYS> STRESS --RUN",
@@ -92,11 +92,20 @@ func _show() -> void:
 		add_line("  " + line, Color.WHITE, 19)
 	if _kind == "log.txt":
 		_stats_rows()
+	elif _kind == "system check":
+		var modules: Dictionary = _snapshot.get("modules", {})
+		var profile := Levels.recovery_profile(_snapshot.get("processed", 0), modules)
+		add_line("  INTEGRITY   %d%%" % profile.integrity, GREEN, 19)
+		for key in Levels.MOD_NAMES_RU:
+			var status := "OFFLINE"
+			if modules.has(key):
+				status = "%d%%" % floori(100.0 * int(modules[key]) / Levels.REPAIR_SPAN)
+			add_line("  %-18s %s" % [Levels.MOD_NAMES_RU[key], status], Color.WHITE, 19)
 	_footer()
 
 
 func _stats_rows() -> void:
-	# Реальные данные: MetaStore.record_level_run пишет runs/errors/bytes/
+	# Реальные данные: MetaStore.record_level_run пишет runs/errors/
 	# score_best на уровень; пустой уровень помечается прочерком.
 	var raw: Variant = _snapshot.get("stats", null)
 	var stats: Dictionary = raw as Dictionary if raw is Dictionary else {}
@@ -108,10 +117,10 @@ func _stats_rows() -> void:
 			add_line("  L%d  %-12s  -- нет забегов" % [i, title], GRAY, 19)
 			continue
 		var entry: Dictionary = entry_raw as Dictionary
-		add_line("  L%d  %-12s  runs=%d  errors=%d  best=%d  bytes=%d" % [
+		add_line("  L%d  %-12s  runs=%d  errors=%d  best=%d" % [
 			i, title,
 			int(entry.get("runs", 0)), int(entry.get("errors", 0)),
-			int(entry.get("score_best", 0)), int(entry.get("bytes", 0)),
+			int(entry.get("score_best", 0)),
 		], GREEN, 19)
 
 

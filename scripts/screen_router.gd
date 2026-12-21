@@ -13,10 +13,8 @@ extends RefCounted
 signal main_menu_requested()
 signal menu_action(action: String)
 signal restart_requested()
-signal shop_requested()
 signal bindings_changed(answer1: InputEvent, answer2: InputEvent)
 signal settings_changed(volume: float, sfx_volume: float, crt_intensity: float)
-signal debug_free_requested()
 # Сброс мета-прогресса из CONFIG: экран просит, выполняет main (он владеет
 # MetaStore и сохранением user://).
 signal progress_reset_requested()
@@ -96,21 +94,8 @@ func show_help(settings: SettingsIO) -> void:
 	transition_to(m)
 
 
-func show_system_update(snapshot: Dictionary, buy_handler: Callable,
-		debug_free: bool = false) -> void:
-	var m: Variant = load("res://scripts/screens/system_update.gd").new()
-	m.buy_handler = buy_handler
-	m.debug_free = debug_free
-	m.back_requested.connect(main_menu_requested.emit)
-	m.debug_free_requested.connect(debug_free_requested.emit)
-	# apply_meta до add_child: _ready() построит витрину уже с данными.
-	m.apply_meta(snapshot)
-	transition_to(m)
-
-
-func show_end_cutscene(bytes_earned: int, on_finish: Callable = Callable()) -> void:
+func show_end_cutscene(on_finish: Callable = Callable()) -> void:
 	var m: Variant = load("res://scripts/screens/end_cutscene.gd").new()
-	m.bytes_earned = bytes_earned
 	# Финал L4 обязан успеть показать экран стресс-теста перед меню (§1),
 	# поэтому у вызывающего есть свой on_finish; без него — прежнее меню.
 	if on_finish.is_valid():
@@ -120,26 +105,20 @@ func show_end_cutscene(bytes_earned: int, on_finish: Callable = Callable()) -> v
 	transition_to(m)
 
 
-func show_lose_cutscene(reason: String, failed_level: int, progress_pct: int,
-		bytes_earned: int, bytes_balance: int, shop_unlocked: bool = false) -> void:
+func show_lose_cutscene(reason: String, failed_level: int, progress_pct: int) -> void:
 	var m: Variant = load("res://scripts/screens/lose_cutscene.gd").new()
 	m.reason = reason
 	m.failed_level = failed_level
 	m.progress_pct = progress_pct
-	m.bytes_earned = bytes_earned
-	m.bytes_balance = bytes_balance
-	m.shop_unlocked = shop_unlocked
 	m.restart_requested.connect(restart_requested.emit)
 	m.menu_requested.connect(main_menu_requested.emit)
-	m.shop_requested.connect(shop_requested.emit)
 	transition_to(m)
 
 
-func show_shift_complete(completed_level: int, progress_pct: int, bytes_earned: int) -> void:
+func show_shift_complete(completed_level: int, progress_pct: int) -> void:
 	var m: Variant = load("res://scripts/screens/shift_complete.gd").new()
 	m.completed_level = completed_level
 	m.progress_pct = progress_pct
-	m.bytes_earned = bytes_earned
 	m.restart_requested.connect(restart_requested.emit)
 	m.menu_requested.connect(main_menu_requested.emit)
 	transition_to(m)

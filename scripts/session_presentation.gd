@@ -1,7 +1,7 @@
 class_name SessionPresentation
 extends RefCounted
 # Презентация одного забега: содержимое квадрантов (ItemDisplay), числовые
-# индикаторы HUD (таймер/очки/прогресс/байты), полноэкранные баннеры и
+# индикаторы HUD (таймер/очки/прогресс/целостность), полноэкранные баннеры и
 # фидбек верного ответа. Правил забега не знает и состояния не держит —
 # все значения передаёт SessionRules при каждом вызове. Единственная память —
 # _mods_flashed: какие пороги модов ТЕКУЩЕГО уровня уже объявлены в забеге
@@ -13,7 +13,6 @@ extends RefCounted
 
 # Зелёный символ цепочки — тот же терминальный зелёный экранов
 # (help_screen.GREEN, STYLE.md «90-е/00-е терминал»).
-const CHAIN_GREEN := Color(0.4, 1.0, 0.4)
 # Красный СМЕЩЕНИЕ+ — тот же терминальный красный ошибок/HUD (hud_builder,
 # end_cutscene), константа витрины, не баланс-число.
 const SHIFT_RED := Color(0.9, 0.1, 0.1)
@@ -80,7 +79,8 @@ func show_item(item: Dictionary, quad_index: int, prev_quadrant: int) -> bool:
 			# 28.11, 2-я партия): трансформа унесла бы и судимый знак, и
 			# приманку — «место» дубля читалась бы неверно.
 			if not special and not bool(item.get("is_double", false)) \
-					and bool(mods.get("flip", false)) and randf() < Levels.LETTERS_FX_CHANCE:
+					and bool(mods.get("flip", false)) and randf() < Levels.LETTERS_FX_CHANCE * float(item.get("profile", {}).get("flip", 1.0)):
+				item["flipped"] = true
 				quad.set_transform_effect(String(TaskGen.random_item(TaskGen.TRANSFORMS)))
 			# ЗАТУХАНИЕ+ (§1a, этап 5): гаснет только символ с флагом
 			# is_fade (бросок FADE_CHANCE в генераторе — решение владельца
@@ -92,7 +92,7 @@ func show_item(item: Dictionary, quad_index: int, prev_quadrant: int) -> bool:
 			# решением владельца 28.11, 2-я партия).
 			if not special and not bool(item.get("is_reroll", false)) \
 					and bool(item.get("is_fade", false)):
-				_start_fade(quad, quad_index)
+				_start_fade(quad, quad_index, item.get("profile", {}).get("fade", Levels.FADE_DURATION))
 			# СМЕЩЕНИЕ+ (§1a, этап 6): ровно один знак символа красный —
 			# ответ по выделенному, без инверсии (решение уже в данных,
 			# здесь только подсветка индекса item["shift_mark"]).
@@ -108,11 +108,7 @@ func show_item(item: Dictionary, quad_index: int, prev_quadrant: int) -> bool:
 # Чем рисуется буквенный символ (цепочка/красный/обычный) — общая витрина
 # показа и РЕРОЛ+-обновления (цветные решения отсюда в push_item_text).
 func _render_letter(quad: Variant, item: Dictionary) -> void:
-	if bool(item.get("is_chain", false)):
-		# Символ цепочки автоответов: зелёный (§1a п.4). Красного и
-		# переворота нет — генератор выдал его «чистым».
-		quad.show_text(item["display"], CHAIN_GREEN, false)
-	elif item["isRed"]:
+	if item["isRed"]:
 		quad.show_text(item["display"], Color.BLACK, true)
 	else:
 		quad.show_text(item["display"], Color.WHITE, false)
@@ -210,13 +206,13 @@ func _hide_shift(quad_index: int) -> void:
 
 
 # ЗАТУХАНИЕ+: плавное гашение знака на всё время жизни символа.
-func _start_fade(quad: Variant, quad_index: int) -> void:
+func _start_fade(quad: Variant, quad_index: int, duration: float) -> void:
 	var root: Variant = quad.content_root
 	if root == null:
 		return
 	_stop_fade(quad_index)
 	var tw: Tween = quad.create_tween()
-	tw.tween_property(root, "modulate:a", 0.0, Levels.FADE_DURATION)
+	tw.tween_property(root, "modulate:a", 0.0, duration)
 	_fade_tweens[quad_index] = tw
 
 
@@ -294,30 +290,6 @@ func push_combo(combo: int, progress_pct: int) -> void:
 	hud.set_progress_text("ПРОГРЕСС: %d%%" % progress_pct)
 
 
-func push_bytes(balance: int, run: int, debug_run: bool) -> void:
-	hud.set_bytes_text(bytes_line(balance, run, debug_run))
-
-
-# Всплывающий «+N B» + пульс счётчика (amount <= 0 — только переклейка строки,
-# поведение унаследовано от прежнего _flash_byte_gain).
-func flash_byte_gain(amount: int, balance: int, run: int, debug_run: bool) -> void:
-	hud.flash_byte_gain(amount, bytes_line(balance, run, debug_run))
-
-
-# Большая цифра остатка ошибок: вызывается SessionRules._apply_error на
-# каждой пережитой ошибке (backup+); при потолке 0 (не куплено) не вызывается —
-# первая ошибка фатальна.
-func flash_error_left(remaining: int) -> void:
-	hud.flash_error_number(remaining)
-
-
-func bytes_line(balance: int, run: int, debug_run: bool) -> String:
-	var text: String = "BYTES: %d" % (balance + run)
-	if debug_run:
-		text += "   [F3-DEBUG: БЕЗ ПРОГРЕССА]"
-	return text
-
-
 # ---------- Баннеры ----------
 # Первый переход порога мода за забег — белый баннер на весь экран. Пороги
 # каталога уровня теперь кумулятивны (Levels.mods): унаследованные с прошлых
@@ -348,3 +320,12 @@ func reset_mod_flashes(level_index: int, upto_combo: int) -> void:
 	for key in thresholds:
 		if upto_combo >= int(thresholds[key]):
 			_mods_flashed[str(key)] = true
+
+
+func push_integrity(value: int, debug: bool, boot: bool) -> void:
+	var line := "" if boot else "INTEGRITY: %d%%" % value
+	hud.set_integrity_text(line + (" [DEBUG]" if debug else ""))
+
+
+func flash_integrity(value: int) -> void:
+	hud.flash_error_number(value)

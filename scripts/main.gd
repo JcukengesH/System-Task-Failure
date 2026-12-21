@@ -17,7 +17,7 @@ const TOUCH_SIDE_RATIO := 0.5
 # клавиши-биндинги не должны давать второй ответ (одно касание = один ответ).
 var _touch_down: bool = false
 
-enum State { BOOT, MENU, CONFIG, HELP, GAME, CUTSCENE, SHOP }
+enum State { BOOT, MENU, CONFIG, HELP, GAME, CUTSCENE }
 var current_state: int = State.BOOT
 
 @onready var quadrants: Array = [
@@ -32,15 +32,11 @@ var current_state: int = State.BOOT
 # сетка 2×2), поэтому здесь только ссылка на узел.
 @onready var field_grid: Control = get_node_or_null("Margin/VBox/Grid") as Control
 
-# Прогресс v2 (этап 3): байты, пройденные уровни, покупки магазина, статистика.
-var _meta := MetaStore.new()      # владелица прогресса + правила покупок
+var _meta := MetaStore.new()
 
 # Музыка (intro->loop плееры, трек-лист, громкость).
 var _music := MusicDeck.new()
 
-# Дебаг-режим магазина (F2, только OS.is_debug_build()): покупки и снятие
-# улучшений без байтов, мимо правил MetaStore. Снимается вместе с F3/F4.
-var _debug_free: bool = false
 
 # Модули-хелперы (RefCounted): состояние живёт у них, общение — прямые
 # типизированные вызовы и сигналы.
@@ -160,7 +156,6 @@ func _ready() -> void:
 	# обратного удержания модулей не создают.
 	_flow.router = _router
 	_flow.music = _music
-	_flow.session = _session
 	_flow.meta = _meta
 	_flow.enter_game = func() -> void:
 		current_state = State.GAME
@@ -171,14 +166,11 @@ func _ready() -> void:
 		_set_game_visible(false)
 	_flow.start_run = start_game
 	_flow.goto_menu = _show_main_menu
-	_flow.open_shop = _show_system_update
 	_router.main_menu_requested.connect(_show_main_menu)
 	_router.menu_action.connect(_on_menu_action)
 	_router.restart_requested.connect(_flow.on_restart)
-	_router.shop_requested.connect(_flow.on_shop)
 	_router.bindings_changed.connect(_on_bindings_changed)
 	_router.settings_changed.connect(_on_settings_changed)
-	_router.debug_free_requested.connect(_on_debug_free_toggled)
 	_router.progress_reset_requested.connect(_on_progress_reset)
 
 	# Забег: зависимости + обработка завершения (катсцены) и сохранения.
@@ -204,7 +196,7 @@ func _ready() -> void:
 	add_child(_crt)
 	for q in quadrants:
 		_crt.add_corruption_target(q.label)
-	_crt.add_corruption_target(_hud.bytes_label)
+	_crt.add_corruption_target(_hud.integrity_label)
 	_crt.add_corruption_target(_hud.progress_label)
 	_crt.set_master_intensity(_settings.crt_intensity)
 	_session.run_progress_changed.connect(_crt.set_progress)
@@ -437,7 +429,6 @@ func _on_menu_action(action: String) -> void:
 	match action:
 		"start":          _flow.start_from_menu()
 		"configuration":  _show_config_menu()
-		"system update":  _show_system_update()
 		"help":           _show_help_screen()
 		# Пост-победные заглушки (этап 4б): пункты появляются только после
 		# соответствующей победы — фильтрация в MetaStore.unlocked_screens.
@@ -508,7 +499,7 @@ func _on_bindings_changed(e1: InputEvent, e2: InputEvent) -> void:
 
 
 func _on_progress_reset() -> void:
-	# Сброс касается только секции [meta] (байты, пройденные уровни, покупки,
+	# Сброс касается только секции [meta] (пройденные уровни, модули,
 	# статистика): звук и биндинги игрока остаются. Экран CONFIG доступен
 	# из меню, активного забега в этот момент нет — пересчёт эффектов не нужен.
 	_meta.reset()
@@ -524,40 +515,5 @@ func _show_help_screen() -> void:
 	_router.show_help(_settings)
 
 
-# ---------- Магазин SYSTEM UPDATE ----------
-func _show_system_update() -> void:
-	current_state = State.SHOP
-	_router.show_system_update(_meta.snapshot(), _meta_buy, _debug_free)
-
-
-func _on_debug_free_toggled() -> void:
-	# Дебаг-функция магазина (F2): только отладочные сборки, вместе с F3/F4
-	#-remove при релизе. Пересоздаём экран — витрина перестроится с флагом.
-	if not OS.is_debug_build():
-		return
-	_debug_free = not _debug_free
-	SFX.key()
-	_show_system_update()
-
-
-func _meta_buy(item: String) -> bool:
-	# Правила покупки — в MetaStore (ключи v2 = Levels.SHOP); здесь звук,
-	# сохранение и обновление витрины. В дебаг-«бесплатном» режиме — цикл
-	# уровня покупки с перекатом в 0, без байтов и мимо can_buy.
-	var free_dbg: bool = _debug_free and OS.is_debug_build()
-	var ok := _meta.debug_cycle(item) if free_dbg else _meta.try_buy(item)
-	if ok:
-		_save_settings()
-		SFX.key()
-	else:
-		SFX.error()
-	# Обновляем витрину свежим снапшотом (покупка/отказ).
-	var screen: TerminalScreen = _router.current_screen()
-	if screen and is_instance_valid(screen) and screen.has_method("apply_meta"):
-		screen.apply_meta(_meta.snapshot())
-	return ok
-
-
-# ---------- Сохранение конфигурации ----------
 func _save_settings() -> void:
 	_settings.save_settings(_meta)

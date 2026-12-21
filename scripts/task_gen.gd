@@ -75,9 +75,7 @@ static func random_item(arr: Array) -> Variant:
 #   (решение владельца 28.11, 3-я партия; §6a п.9) — символы этих модов
 #   несовместимы по смыслу.
 static func generate_level_item(level_index: int, score: int,
-		force_clean: bool = false) -> Dictionary:
-	# force_clean (покупка err%, бросок — у SessionRules): моды считаются
-	# выключенными — ни мусора, ни красного, ни переворота (active_mods пуст).
+		force_clean: bool = false, profile: Dictionary = {}) -> Dictionary:
 	var mods: Dictionary = {} if force_clean else mods_active(level_index, score)
 	if bool(mods.get("garbage", false)) and randf() < Levels.GARBAGE_CHANCE:
 		var parts := PackedStringArray()
@@ -90,7 +88,7 @@ static func generate_level_item(level_index: int, score: int,
 	# (решение владельца 28.11) спец-моды пересеклись с унаследованными модами
 	# прежних уровней: shift исключает ИНВЕРСИЯ+/ДУБЛЬ+ на своём символе
 	# (гарды в ветках ниже), split/common — ранние возвраты без них.
-	var special := _l4_special(mods)
+	var special := _l4_special(mods, profile)
 	match special:
 		"split":
 			return _make_split_item(level_index, mods)
@@ -106,7 +104,7 @@ static func generate_level_item(level_index: int, score: int,
 	# красный знак принадлежит метке, не инверсии. До кумулятивности пересечения
 	# не было (индексный L2 vs пороговый L4) — гард стал живым на L4.
 	var is_red: bool = (bool(mods.get("inverse", false)) and not is_shift
-			and randf() < Levels.RED_CHANCE)
+			and randf() < Levels.RED_CHANCE * float(profile.get("inverse", 1.0)))
 	# ДУБЛЬ+ (§1a, этап 5): символ дублирует судимый знак — в верхнем
 	# квадранте буква+буква (судим место 1), в нижнем цифра+цифра (судим
 	# место 2). Итоговое поле display финализируется при показе (тогда
@@ -116,7 +114,7 @@ static func generate_level_item(level_index: int, score: int,
 	# сверху это приманка на позиции 1, снизу буква вообще вне поля (display
 	# finalize_display) — выделенным оказался бы не судимый знак.
 	var is_double: bool = (bool(mods.get("double", false)) and not is_shift
-			and randf() < Levels.DOUBLE_CHANCE)
+			and randf() < Levels.DOUBLE_CHANCE * float(profile.get("double", 1.0)))
 	# РЕРОЛ+ (§1a, этап 5; решение владельца 28.11, 2-я партия): надзиратель
 	# крутит тик НЕ на каждом символе — бросок REROLL_CHANCE здесь, флаг
 	# is_reroll читает SessionRules._start_reroll_watch. Символ под рероллом
@@ -172,13 +170,13 @@ static func generate_level_item(level_index: int, score: int,
 # символе от порога), из выпавших выбирается равномерно ровно один («один спец на
 # символ» сохранён). Вне L4 (модов нет в каталоге) — всегда "". Черновики
 # частот — level_balance.md §6a п.9.
-static func _l4_special(mods: Dictionary) -> String:
+static func _l4_special(mods: Dictionary, profile: Dictionary) -> String:
 	var pool: PackedStringArray = PackedStringArray()
-	if bool(mods.get("shift", false)) and randf() < Levels.SHIFT_CHANCE:
+	if bool(mods.get("shift", false)) and randf() < Levels.SHIFT_CHANCE * float(profile.get("shift", 1.0)):
 		pool.append("shift")
-	if bool(mods.get("split", false)) and randf() < Levels.SPLIT_CHANCE:
+	if bool(mods.get("split", false)) and randf() < Levels.SPLIT_CHANCE * float(profile.get("split", 1.0)):
 		pool.append("split")
-	if bool(mods.get("common", false)) and randf() < Levels.COMMON_CHANCE:
+	if bool(mods.get("common", false)) and randf() < Levels.COMMON_CHANCE * float(profile.get("common", 1.0)):
 		pool.append("common")
 	if pool.is_empty():
 		return ""
@@ -302,13 +300,3 @@ static func reroll_item(item: Dictionary) -> void:
 		answer_bottom = 1 if answer_bottom == 2 else 2
 	item["answer_top"] = answer_top
 	item["answer_bottom"] = answer_bottom
-
-
-# Цепочный символ (§1a п.4): обычный буква+цифра без каких либо модов —
-# в автоответе не должно быть ни мусора (нечего «пережидать»), ни красного
-# (ответ всегда прямой). Флаг is_chain читает витрина: зелёная подсветка.
-static func generate_chain_item(level_index: int) -> Dictionary:
-	# Аргументы: score = 0 (моды не смотрим), force_clean = true (чистый).
-	var item: Dictionary = generate_level_item(level_index, 0, true)
-	item["is_chain"] = true
-	return item

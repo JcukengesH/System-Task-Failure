@@ -1,6 +1,6 @@
 class_name HudBuilder
 extends RefCounted
-# Игровой HUD: верхние полосы, счётчики байтов/прогресса, оверлеи
+# Игровой HUD: верхние полосы, счётчики целостности/прогресса, оверлеи
 # ошибки и баннеров, дебаг-меню F3 (сборка сетки — в DebugMenuUi). Ноды не
 # лежат в сцене — создаются здесь и вешаются на main (порядок в дереве =
 # порядок отрисовки).
@@ -12,7 +12,7 @@ const EDGE := 0.025
 
 var timer_bar: StatBar
 var combo_bar: StatBar
-var bytes_label: Label
+var integrity_label: Label
 var progress_label: Label
 var debug_menu: PanelContainer
 var pause_indicator: Label
@@ -25,7 +25,6 @@ var terminal_font: Font = null
 var _host: Node                # родитель нод и всплытий твинов (main)
 var _announce_tween: Tween
 var _error_tween: Tween
-var _bytes_pulse_tween: Tween
 
 
 func attach(host: Node) -> void:
@@ -66,21 +65,21 @@ func create_bars(time_max: float, combo_max: float) -> void:
 	_host.add_child(combo_bar)
 
 
-# Индикаторы над полосой прогресса: слева байты, справа процент прохождения.
+# Индикаторы над полосой прогресса: слева целостность, справа процент прохождения.
 func build_meta_hud() -> void:
-	bytes_label = Label.new()
-	bytes_label.name = "BytesLabel"
-	bytes_label.anchor_left = EDGE
-	bytes_label.anchor_right = 0.5
-	bytes_label.anchor_top = 1.0 - EDGE
-	bytes_label.anchor_bottom = 1.0 - EDGE
-	bytes_label.offset_top = -52.0
-	bytes_label.offset_bottom = -30.0
-	bytes_label.add_theme_font_size_override("font_size", 15)
-	bytes_label.add_theme_color_override("font_color", Color(0.45, 1.0, 0.45))
-	bytes_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bytes_label.visible = false
-	_host.add_child(bytes_label)
+	integrity_label = Label.new()
+	integrity_label.name = "IntegrityLabel"
+	integrity_label.anchor_left = EDGE
+	integrity_label.anchor_right = 0.5
+	integrity_label.anchor_top = 1.0 - EDGE
+	integrity_label.anchor_bottom = 1.0 - EDGE
+	integrity_label.offset_top = -52.0
+	integrity_label.offset_bottom = -30.0
+	integrity_label.add_theme_font_size_override("font_size", 15)
+	integrity_label.add_theme_color_override("font_color", Color(0.45, 1.0, 0.45))
+	integrity_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	integrity_label.visible = false
+	_host.add_child(integrity_label)
 
 	progress_label = Label.new()
 	progress_label.name = "ProgressLabel"
@@ -109,9 +108,9 @@ func set_combo_value(v: float) -> void:
 		combo_bar.value = v
 
 
-func set_bytes_text(text: String) -> void:
-	if bytes_label:
-		bytes_label.text = text
+func set_integrity_text(text: String) -> void:
+	if integrity_label:
+		integrity_label.text = text
 
 
 func set_progress_text(text: String) -> void:
@@ -119,48 +118,6 @@ func set_progress_text(text: String) -> void:
 		progress_label.text = text
 
 
-# Всплывающий «+N B» над счётчиком + пульс счётчика жёлтым. text — свежая
-# строка BYTES (перерисовывается всегда, даже при amount <= 0, как раньше).
-func flash_byte_gain(amount: int, bytes_text: String) -> void:
-	set_bytes_text(bytes_text)
-	if amount <= 0 or bytes_label == null:
-		return
-	# Всплывающий «+N B» над счётчиком: вверх + затухание.
-	var pop := Label.new()
-	pop.text = "+%d B" % amount
-	pop.anchor_left = EDGE
-	pop.anchor_right = 0.5
-	pop.anchor_top = 1.0 - EDGE
-	pop.anchor_bottom = 1.0 - EDGE
-	pop.offset_top = -74.0
-	pop.offset_bottom = -54.0
-	pop.add_theme_font_size_override("font_size", 15)
-	pop.add_theme_color_override("font_color", Color(0.45, 1.0, 0.45))
-	pop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if terminal_font:
-		pop.add_theme_font_override("font", terminal_font)
-	_host.add_child(pop)
-	# Аутентичный стиль: «+N B» не всплывает плавно, а шагает по строкам
-	# растра (3 дискретных шага) и гаснет ступенями.
-	var tw := _host.create_tween()
-	for i in 3:
-		tw.tween_interval(0.16)
-		var step_idx := i
-		tw.tween_callback(func() -> void:
-			pop.offset_top -= 10.0
-			pop.offset_bottom -= 10.0
-			pop.modulate.a = 1.0 - float(step_idx + 1) * 0.34)
-	tw.tween_callback(pop.queue_free)
-	# Пульс самого счётчика жёлтым.
-	if _bytes_pulse_tween != null and _bytes_pulse_tween.is_valid():
-		_bytes_pulse_tween.kill()
-	bytes_label.self_modulate = Color(1, 1, 1, 1)
-	_bytes_pulse_tween = _host.create_tween()
-	_bytes_pulse_tween.tween_property(bytes_label, "self_modulate", Color(1, 0.9, 0.35, 1), 0.07)
-	_bytes_pulse_tween.tween_property(bytes_label, "self_modulate", Color(1, 1, 1, 1), 0.3)
-
-
-# ---------- UI-оверлеи ----------
 func build_pause_indicator() -> void:
 	pause_indicator = Label.new()
 	pause_indicator.text = "|| ПАУЗА ||"
@@ -210,7 +167,7 @@ func build_announce_overlay() -> void:
 func flash_error_number(n: int) -> void:
 	if error_overlay == null:
 		return
-	error_overlay.text = str(n)
+	error_overlay.text = "%d%%" % n
 	error_overlay.modulate = Color(1, 1, 1, 1)
 	error_overlay.visible = true
 	if _error_tween and _error_tween.is_valid():
@@ -254,8 +211,8 @@ func set_game_nodes_visible(v: bool) -> void:
 		combo_bar.visible = v
 	if error_overlay:
 		error_overlay.visible = false
-	if bytes_label:
-		bytes_label.visible = v
+	if integrity_label:
+		integrity_label.visible = v
 	if progress_label:
 		progress_label.visible = v
 

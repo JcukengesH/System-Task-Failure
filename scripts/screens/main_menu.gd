@@ -2,13 +2,11 @@ extends TerminalScreen
 
 signal menu_action(action: String)
 
-# База без «SYSTEM UPDATE»: магазин — пункт разблокировки после победы на L1
-# (решение владельца 28.11, гейт в Levels.SHOP_*; каталожное поле unlocks L1).
 const ITEMS := ["START", "CONFIGURATION", "HELP", "EXIT"]
 
 # Список на показ: база ITEMS + пост-победные экраны перед EXIT (этап 4б,
 # level_balance.md §6 п.5: раз и навсегда после победы). Заполняется через
-# set_unlocks до add_child (тот же порядок, что apply_meta у магазина).
+# set_unlocks до add_child.
 var _items: Array = []
 
 var _selected: int = 0
@@ -131,7 +129,7 @@ func _input(event: InputEvent) -> void:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				# Цифры выбираются и на цифровых клавишах, и над буквами
 				# (KEY_1..KEY_9 подряд); список теперь динамический — база 4
-				# пункта + пост-победные экраны (магазин после гейта L1),
+				# пункта + пост-победные экраны,
 				# диапазон 9 покрывает с запасом.
 				var idx: int = event.keycode - KEY_1
 				if idx >= 0 and idx < _items.size():
@@ -176,3 +174,4 @@ func _confirm() -> void:
 	var action: String = String(_items[_selected]).to_lower()
 	clear_instant()
 	menu_action.emit(action)
+

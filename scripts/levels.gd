@@ -1,7 +1,7 @@
 class_name Levels
 extends RefCounted
 # Каталог данных новой уровневой прогрессии: цели, таймеры, пороги
-# модификаторов, магазин забегa. Единственный источник правды по этим
+# модификаторов, восстановление. Единственный источник правды по этим
 # числам (аналог Meta для старой меты). Числа и правила — из
 # docs/level_balance.md (утверждён 28.11.2026).
 # Файл этапа 1 рефакторинга; интегрирован в забег на этапе 2 (SessionRules/
@@ -17,12 +17,6 @@ const BOOT_TARGET := 25
 # и SessionRules.FIRST_PLAYABLE_LEVEL.
 const FIRST_PLAYABLE := 1
 
-# Магазин «SYSTEM UPDATE»: метка разблокировки и гейт (решение владельца 28.11:
-# доступен навсегда только после победы на L1, а не с первого меню).
-# Метка — пункт меню и действие _on_menu_action (нижний регистр); индекс
-# гейта обязан совпадать с уровнем, чьё поле "unlocks" несёт метку (L1).
-const SHOP_UNLOCK := "SYSTEM UPDATE"
-const SHOP_GATE_LEVEL := 1
 
 # Уровни прогрессии; индекс элемента = номер уровня (0 = Boot).
 # Поля: id — машинный идентификатор; title — баннерное имя;
@@ -44,10 +38,6 @@ const LEVELS: Array[Dictionary] = [
 		"id": "l1", "title": "MAIN SYSTEM", "target": 100, "time_limit": 100.0,
 		# Таймер 28.11 (3-я партия): замер владельца 81 с чистого прохода + ~25% буфер.
 		# Пороги doc: 33 и 66 очков = 33%/66% цели (level_balance.md §1).
-		# unlocks — гейт магазина (решение владельца 28.11): после победы
-		# «SYSTEM UPDATE» встаёт в меню навсегда; экран не заглушка, а живой,
-		# поэтому немедленный показ после победы RunFlow подавляет.
-		"unlocks": SHOP_UNLOCK,
 		"mods": {"randomQuadrant": 33, "flip": 66},
 	},
 	{
@@ -98,103 +88,12 @@ const MOD_DESCRIPTIONS := {
 	"inverse": "Красный символ инвертирует ответ: 1<->2. На одном символе исключён с СМЕЩЕНИЕ+.",
 	"garbage": "В задании мусор «@ # $ %» — НИЧЕГО не нажимай, пережди.",
 	"double": "Дублирует судимый знак: сверху буква+буква, снизу цифра+цифра. Судится знак на его обычном месте.",
-	"reroll": "На части символов (шанс) раз в секунду буква или цифра заменяется другой; ответ — по содержимому на момент нажатия; сразу после смены засчитывается и предыдущий знак.",
-	"fade": "Часть символов (шанс) плавно гаснет за 1.5 с; отвечать можно по памяти, пока слот активен.",
+	"reroll": "На части символов (шанс) раз в 1–1,75 с буква или цифра заменяется другой; ответ — по содержимому на момент нажатия; сразу после смены засчитывается и предыдущий знак.",
+	"fade": "Часть символов (шанс) плавно гаснет за 1,5–2,5 с; отвечать можно по памяти, пока слот активен.",
 	"shift": "На части символов (шанс) красным делается ровно один знак — ответ по выделенному, без инверсии. Исключён с ИНВЕРСИЯ+.",
 	"split": "Буква и цифра разнесены по разным квадрантам: набор согласован (гласная+чётная или согласная+нечётная), отвечать можно по любой части — кнопка одна.",
 	"common": "Три символа в квадранте; набор валиден, когда ровно один признак однороден, а второй различается хотя бы в одном символе. Ответ — по однородному признаку.",
 }
-
-# ---------- Ошибки: backup-линейка (level_balance.md §2, модель утверждена) ----------
-
-# Потолок уровня backup+ = максимум допускаемых ошибок на уровень.
-const ERROR_LIMIT_MAX := 4
-# Вычет оставшегося времени за ошибку, сек. Индекс = уровень backup%
-# (0 = база с купленным backup+): 60 -> 45 -> 30 -> 15 -> 0.
-const ERROR_DEDUCT := [60.0, 45.0, 30.0, 15.0, 0.0]
-
-# ---------- Магазин забегa ----------
-
-# TODO(баланс): цены отложены владельцем до конца рефакторинга
-# (level_balance.md §1, §6 п.6). Заглушка по мотивам старой экономики Meta
-# (исторический ориентир старого магазина: 100–1500). Цены уровней 1→4.
-const PRICE_PLACEHOLDER := [100, 200, 400, 800]
-
-# Товары System Upgrade; индекс = порядок в списке. Поля: key — машинный
-# идентификатор; name — имя в интерфейсе; max_level — потолок покупки;
-# prices — цены уровней 1..4 (ссылка на PRICE_PLACEHOLDER, константы read-only);
-# desc — описание эффекта. Значения эффектов — черновик процентов
-# из level_balance.md §5 (не канон, стартовая точка для тюнинга).
-const SHOP: Array[Dictionary] = [
-	{
-		"key": "backup_plus", "name": "backup+", "max_level": 4,
-		"prices": PRICE_PLACEHOLDER,
-		# ур.0 (не куплено) — первая ошибка фатальна.
-		"desc": "Число ошибок, переживаемых на уровне: ур.n = n (1–4).",
-	},
-	{
-		"key": "backup_pct", "name": "backup%", "max_level": 4,
-		"prices": PRICE_PLACEHOLDER,
-		# ур.0 (база с backup+) — вычет 60 с; эффект = ERROR_DEDUCT[уровень].
-		"desc": "Вычет времени за ошибку: 60 -> 45 -> 30 -> 15 -> 0 с. Финал убирает негатив.",
-	},
-	{
-		"key": "bytes_plus", "name": "bytes+", "max_level": 4,
-		"prices": PRICE_PLACEHOLDER,
-		# Байт за верный ответ = 1 + уровень (база 1 — черновик; повторяет
-		# курс удалённой этапной меты letters=1, level_balance.md §5).
-		"desc": "Байтов за верный ответ: 1 + уровень (2–5).",
-	},
-	{
-		"key": "bytes_pct", "name": "bytes%", "max_level": 4,
-		"prices": PRICE_PLACEHOLDER,
-		# Шанс дропа байта = 50 + 10*уровень % (база 50% — черновик §5).
-		"desc": "Шанс дропа байта за верный ответ: 50 + 10% за уровень (до 90%).",
-	},
-	{
-		"key": "err_pct", "name": "err%", "max_level": 4,
-		"prices": PRICE_PLACEHOLDER,
-		# Шанс «чистого» символа без мода = 10*уровень % (черновик §5).
-		"desc": "Шанс «чистого» символа без модификатора: 10% за уровень (до 40%).",
-	},
-	{
-		"key": "chain_pct", "name": "chain%", "max_level": 4,
-		"prices": PRICE_PLACEHOLDER,
-		# Шанс запуска цепочки = 5*уровень % (черновик §5).
-		"desc": "Шанс запуска цепочки после верного ответа: 5% за уровень (до 20%).",
-	},
-	{
-		"key": "chain_plus", "name": "chain+", "max_level": 4,
-		"prices": PRICE_PLACEHOLDER,
-		# Длина цепочки = уровень символов; помечаются зелёным, автоответ (см. CHAIN_ANSWER_DELAY).
-		"desc": "Длина цепочки автоответов: ур.n = n символов.",
-	},
-]
-
-# Разрез колонок витрины магазина: сколько товаров в левой колонке
-# (backup+/backup%/bytes+/bytes% | err%/chain%/chain+). Число — свойство
-# порядка SHOP, а не экрана: сдвиг в каталоге меняет раскладку автоматически.
-const SHOP_LEFT_COUNT := 4
-
-# ---------- Значения эффектов товаров (level_balance.md §5, черновик) ----------
-# Формулы эффектов (уровень покупки 0..4). Числа живут здесь, MetaStore их
-# только применяет (единый источник правды, GODOT_RULES §10.4).
-
-# Байтов за верный ответ = BYTE_GAIN_BASE + BYTE_GAIN_STEP * уровень bytes+.
-const BYTE_GAIN_BASE := 1      # база (ур.0); курс наследует старый BYTE_RATES["letters"]=1
-const BYTE_GAIN_STEP := 1      # +1 байт за уровень (1→5, §5)
-# Шанс дропа байта = BYTE_DROP_BASE + BYTE_DROP_STEP * уровень bytes%.
-# Решение владельца 28.11 (вечер, вторая партия): байты капают НЕ за каждый
-# верный ответ, а с шансом; шанс растёт покупкой bytes% (50% + 10%/уровень,
-# README/§5). Прежнее дневное решение «доход детерминирован, база 100%»
-# (debd28b) этим отменено.
-const BYTE_DROP_BASE := 0.5    # база 50% без покупок
-const BYTE_DROP_STEP := 0.1    # +10% за уровень bytes% (0.5→0.9, §5)
-# Шанс «чистого» символа без мода = CLEAN_CHANCE_STEP * уровень err% (база 0, §5).
-const CLEAN_CHANCE_STEP := 0.1
-# Шанс запуска цепочки после верного ответа = CHAIN_CHANCE_STEP * уровень chain%
-# (база 0, §5; длина цепочки = уровень chain+, см. CHAIN_ANSWER_DELAY).
-const CHAIN_CHANCE_STEP := 0.05
 
 
 # ---------- Шансы применения модов (переезжают в этот каталог) ----------
@@ -215,10 +114,6 @@ const RED_CHANCE := 0.2
 # Шанс удвоить судимый знак при активном ДУБЛЬ+ — черновик (в §1a doc частота
 # не задана: «символ может быть»; утвердить прогонами, level_balance.md §6a п.8).
 const DOUBLE_CHANCE := 0.5
-# Задержка автоответа в цепочке, сек: игра сама засчитывает верный
-# ответ через 0.2 с после появления зелёного символа (решение владельца
-# 28.11, ускорено с 0.5; level_balance.md §1a п.4).
-const CHAIN_ANSWER_DELAY := 0.2
 # Полное затухание символа, сек (level_balance.md §1a, doc).
 const FADE_DURATION := 1.5
 # Шанс ЗАГАДАТЬ затухание на символ при активном ЗАТУХАНИЕ+ (решение
@@ -311,11 +206,35 @@ static func mods(i: int) -> Dictionary:
 	return out
 
 
-# Товар магазина по ключу (см. SHOP). При неизвестном ключе — {} + предупреждение.
-static func shop_item(key: String) -> Dictionary:
-	for item: Dictionary in SHOP:
-		var item_key: String = String(item.get("key", ""))
-		if item_key == key:
-			return item
-	push_warning("Levels.shop_item: товар \"%s\" не найден" % key)
-	return {}
+# Frozen for the duration of a run. Missing modules have no effect.
+const REPAIR_SPAN := 400
+const CORE_SPAN := 900
+const BASE_INTEGRITY := 30
+const MIN_FACTOR := {
+	"randomQuadrant": 0.5, "flip": 0.5, "inverse": 0.4,
+	"double": 0.5, "shift": 0.6, "split": 0.6, "common": 0.6,
+}
+
+static func recovery_profile(processed: int, modules: Dictionary) -> Dictionary:
+	var core := clampf(float(processed) / CORE_SPAN, 0.0, 1.0)
+	var profile := {"integrity": BASE_INTEGRITY + floori(core * (100 - BASE_INTEGRITY))}
+	for key in MOD_NAMES_RU:
+		var ratio := clampf(float(modules.get(key, 0)) / REPAIR_SPAN, 0.0, 1.0)
+		match key:
+			"garbage": profile[key] = lerpf(0.75, 0.45, ratio)
+			"fade": profile[key] = lerpf(FADE_DURATION, 2.5, ratio)
+			"reroll":
+				profile[key] = lerpf(REROLL_PERIOD, 1.75, ratio)
+				profile["grace"] = lerpf(REROLL_COYOTE, 0.50, ratio)
+			_: profile[key] = lerpf(1.0, float(MIN_FACTOR[key]), ratio)
+	return profile
+
+
+static func damage(item: Dictionary) -> int:
+	# A compound fault costs less, without stacking discounts.
+	if item.get("type") == "garbage":
+		return 25
+	for flag in ["isRed", "flipped", "is_double", "is_reroll", "is_fade", "is_common", "is_split"]:
+		if item.get(flag, false):
+			return 20
+	return 20 if int(item.get("shift_mark", -1)) >= 0 else 35

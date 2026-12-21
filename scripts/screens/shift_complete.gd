@@ -1,5 +1,5 @@
 extends TerminalScreen
-# Уровень забега пройден: позитивная развязка — зарплата байтами и переход
+# Уровень забега пройден: позитивная развязка — переход
 # к следующему уровню каталога Levels. Финальный уровень сюда не попадает:
 # он ведёт end_cutscene (маршрутизация — RunFlow.on_run_finished, run_flow.gd).
 
@@ -8,7 +8,6 @@ signal menu_requested
 
 var completed_level: int = 1   # пройденный уровень (1..3)
 var progress_pct: int = 0
-var bytes_earned: int = 0
 
 var _handled: bool = false
 var _input_enabled: bool = false
@@ -65,7 +64,6 @@ func _run() -> void:
 		return
 
 	add_line("", Color.WHITE, 20)
-	add_line("> SALARY     : +%d BYTES" % bytes_earned, Color(0.45, 1, 0.45), 22)
 	add_line("> PROGRESS   : %d%%" % progress_pct, Color(1, 0.85, 0.2), 20)
 	add_line("> NEXT SECTOR UNLOCKED", Color(0.45, 1, 0.45), 20)
 
